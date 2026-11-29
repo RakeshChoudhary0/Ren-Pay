@@ -44,7 +44,8 @@ const MpinVerification = () => {
 
   const { verifyPin, pinLoading } = useAuth();
 
-  const recipientLabel = receiver_name || receiver_email || `User #${receiver_id}`;
+  const recipientLabel =
+    receiver_name || receiver_email || `User #${receiver_id}`;
   const formattedAmount = Number(amount).toLocaleString('en-IN', {
     minimumFractionDigits: Number(amount) % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
@@ -156,7 +157,7 @@ const MpinVerification = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <Header title="Verify PIN" />
+      <Header title="Verify PIN" horizontalPadding={20} />
       <View style={styles.headerContainer}>
         <View style={styles.avatarContainer}>
           {receiver_avatar ? (

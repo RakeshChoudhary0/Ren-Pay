@@ -191,93 +191,97 @@ const getRecentTrasaction = async (req, res) => {
  * Register FID for authenticated user
  */
 
+
+/**
+ * @API
+ * @registerUserFid
+ * @body { f_id }
+ * Register FID for authenticated user (one active token per user)
+ */
 const registerUserFid = async (req, res) => {
   const { f_id } = req.body;
-  const user_id = req.user?.user_id;
+  const userId = Number(req.user?.user_id);
 
-  if (!user_id) {
+  if (!userId) {
     return res.status(401).json({
       success: false,
       message: "Unauthorized",
     });
   }
 
-  if (!f_id || typeof f_id !== "string") {
+  if (typeof f_id !== "string" || !f_id.trim()) {
     return res.status(400).json({
       success: false,
       message: "FID is required",
     });
   }
 
+  const cleanFid = f_id.trim();
+  const client = await db.connect();
+
   try {
-    // 1. Check if the FID already exists
-    const checkFidQuery =
-      "SELECT id, user_id, f_id FROM firebase_tokens WHERE f_id = $1";
-    const existing = await db.query(checkFidQuery, [f_id]);
+    await client.query("BEGIN");
+
+    // Remove older tokens for this user so only one active FID remains
+    await client.query(
+      "DELETE FROM firebase_tokens WHERE user_id = $1 AND f_id <> $2",
+      [userId, cleanFid],
+    );
+
+    const existing = await client.query(
+      "SELECT id, user_id, f_id FROM firebase_tokens WHERE f_id = $1 FOR UPDATE",
+      [cleanFid],
+    );
 
     if (existing.rows.length > 0) {
       const row = existing.rows[0];
+      const action = row.user_id !== userId ? "reassigned" : "updated";
 
-      // 2. Same device FID moved to a different user_id -> update ownership
-      if (row.user_id !== Number(user_id)) {
-        const updated = await db.query(
-          `UPDATE firebase_tokens
-           SET user_id = $1, updated_at = NOW()
-           WHERE id = $2
-           RETURNING id, user_id, f_id, updated_at`,
-          [Number(user_id), row.id],
-        );
-
-        return res.status(200).json({
-          success: true,
-          existed: true,
-          action: "reassigned",
-          data: updated.rows[0],
-        });
-      }
-
-      // 3. FID already belongs to this user -> refresh updated_at
-      const touched = await db.query(
+      const updated = await client.query(
         `UPDATE firebase_tokens
-         SET updated_at = NOW()
-         WHERE f_id = $1
-         RETURNING id, user_id, f_id, updated_at`,
-        [f_id],
+         SET user_id = $1, updated_at = NOW()
+         WHERE id = $2
+         RETURNING id, user_id, f_id, created_at, updated_at`,
+        [userId, row.id],
       );
+
+      await client.query("COMMIT");
 
       return res.status(200).json({
         success: true,
         existed: true,
-        action: "updated",
-        data: touched.rows[0],
+        action,
+        data: updated.rows[0],
       });
     }
 
-    // 4. Insert new FID for user
-    const insertQuery = `
-      INSERT INTO firebase_tokens (user_id, f_id)
-      VALUES ($1, $2)
-      RETURNING id, user_id, f_id, created_at, updated_at
-    `;
+    const inserted = await client.query(
+      `INSERT INTO firebase_tokens (user_id, f_id)
+       VALUES ($1, $2)
+       RETURNING id, user_id, f_id, created_at, updated_at`,
+      [userId, cleanFid],
+    );
 
-    const result = await db.query(insertQuery, [Number(user_id), f_id]);
+    await client.query("COMMIT");
 
     return res.status(201).json({
       success: true,
       existed: false,
       action: "created",
       message: "FID registered successfully",
-      data: result.rows[0],
+      data: inserted.rows[0],
     });
   } catch (error) {
+    await client.query("ROLLBACK");
     console.error("Error registering FID:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to register FID",
     });
+  } finally {
+    client.release();
   }
 };
-
 export {
   useGetAccountBalance,
   useFindUserAccount,

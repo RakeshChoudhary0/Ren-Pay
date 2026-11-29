@@ -1,5 +1,9 @@
-import { useNavigation, useRoute } from '@react-navigation/native';
-import React, { useEffect, useMemo, useState } from 'react';
+import {
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../../Extras/Constants/colors';
@@ -8,7 +12,6 @@ import PaymentSection from '../Components/PaymentSection';
 import UserSearchSection, { UserItem } from '../Components/UserSearchSection';
 import useAuth from '../../../Extras/Context/AuthContext';
 import generateIdempotencyKey from '../../../Extras/Utils/idempotencyKey';
-
 
 interface PaymentRouteParams {
   id?: string | number;
@@ -48,8 +51,15 @@ const extractUserFromParams = (
 const Payment = () => {
   const route = useRoute();
   const navigation = useNavigation<any>();
-  const { accountDetails, user } = useAuth();
+  const { accountDetails, user, FetchAccountDetails } = useAuth();
   const userBalance = accountDetails?.balance || '0';
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) return;
+      FetchAccountDetails();
+    }, [user?.id, FetchAccountDetails]),
+  );
 
   const routeParams = route.params as PaymentRouteParams | undefined;
 
@@ -122,7 +132,7 @@ const Payment = () => {
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
-      <Header title="Sent To" horizontalPadding={20}  />
+      <Header title="Sent To" horizontalPadding={20} />
       <View style={styles.content}>
         {selectedUser ? (
           <PaymentSection

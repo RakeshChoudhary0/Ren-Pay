@@ -5,6 +5,7 @@ import React, {
   useCallback,
   ReactNode,
   useContext,
+  useRef,
 } from 'react';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { IOS_CLIENT_ID, WEB_CLIENT_ID } from '../Constants/keys';
@@ -14,9 +15,10 @@ import {
   clearUserStorage,
 } from '../LocalStorage/UserStorage';
 
-import API from '../API/api';
+import API, { setOnLogout } from '../API/api';
 import { deleteToken, getToken, saveToken } from '../LocalStorage/keyStore';
 import { createMMKV } from 'react-native-mmkv';
+import { useNotification } from '../Hook/useNotification';
 
 const storage = createMMKV();
 const HAS_LAUNCHED_KEY = 'has_launched_before';
@@ -35,8 +37,8 @@ interface AuthContextType {
   signUpLoading: boolean;
   FetchAccountDetails: () => Promise<any>;
   accountDetails: any;
-  findUser: (email: string) => Promise<any>
-  FetchTransactions:(filter : string | null) => Promise<any>
+  findUser: (email: string) => Promise<any>;
+  FetchTransactions: (filter: string | null) => Promise<any>;
 }
 
 GoogleSignin.configure({
@@ -57,7 +59,12 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
   const [pinLoading, setPinLoading] = useState<boolean>(false);
   const [signUpLoading, setSignUpLoading] = useState<boolean>(false);
   const [accountDetails, setAccountDetails] = useState<any>();
+  const fid = useNotification();
 
+  const syncedPairRef = useRef<string | null>(null);
+  const userId = user?.id;
+
+  console.log('Imported in Auth Context', fid);
   const logout = useCallback(async () => {
     try {
       const tokens = await getToken();
@@ -69,12 +76,17 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
     } catch (e) {
       console.log('Server logout failed or network offline', e);
     } finally {
+      syncedPairRef.current = null;
       await deleteToken();
       clearUserStorage();
       setUser(null);
       setAuthenticated(false);
     }
   }, []);
+
+  useEffect(() => {
+    setOnLogout(logout);
+  }, [logout]);
 
   const getMe = useCallback(async () => {
     try {
@@ -126,9 +138,57 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
   }, [logout]);
 
   useEffect(() => {
+    if (!userId || !fid) return;
+
+    const pairKey = `${userId}:${fid}`;
+
+    if (syncedPairRef.current === pairKey) return;
+
+    syncedPairRef.current = pairKey;
+
+    API.post('/account/notification/register-fid', { f_id: fid })
+      .then(res => {
+        console.log('Res in FID:', res.data);
+      })
+      .catch(error => {
+        // Allow retry on next effect run if the request failed
+        if (syncedPairRef.current === pairKey) {
+          syncedPairRef.current = null;
+        }
+        console.log(
+          'Error registering FID:',
+          error?.response?.data ?? error?.message,
+        );
+      });
+  }, [userId, fid]);
+
+  const FetchAccountDetails = useCallback(async () => {
+    try {
+      const res = await API.get('account');
+      if (res.data?.success) {
+        setAccountDetails(res.data.data);
+      }
+      return res;
+    } catch (error: any) {
+      if (!error?.response) {
+        console.log(
+          'App offline: skipping account fetch; keeping in-memory state.',
+        );
+        return {
+          data: { success: false, offline: true },
+        };
+      }
+      console.log(error);
+    }
+  }, []);
+
+  useEffect(() => {
     getMe();
-    FetchAccountDetails();
   }, [getMe]);
+
+  // useEffect(() => {
+  //   FetchAccountDetails();
+  // }, [FetchAccountDetails]);
 
   const googleAuthentication = async () => {
     try {
@@ -198,19 +258,27 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const FetchAccountDetails = async () => {
-    try {
-      const res = await API.get('account');
-      console.log('Query Fired');
-      if (res.data?.success) {
-        setAccountDetails(res.data.data);
-        console.log(res.data);
-      }
-      return res;
-    } catch (error) {
-      console.log(error);
-    }
-  };
+  // const FetchAccountDetails = async () => {
+  //   try {
+  //     const res = await API.get('account');
+  //     console.log('Query Fired');
+  //     if (res.data?.success) {
+  //       setAccountDetails(res.data.data);
+  //       console.log(res.data);
+  //     }
+  //     return res;
+  //   } catch (error: any) {
+  //     if (!error?.response) {
+  //       console.log(
+  //         'App offline: skipping account fetch; keeping in-memory state.',
+  //       );
+  //       return {
+  //         data: { success: false, offline: true, data: accountDetails },
+  //       };
+  //     }
+  //     console.log(error);
+  //   }
+  // };
 
   const findUser = async (email: string) => {
     try {
@@ -242,20 +310,22 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
         success: false,
         status,
         message,
-        data: []
+        data: [],
       };
     }
   };
 
   const FetchTransactions = async (fil: string | null) => {
     try {
-      const res = await API.get('/account/transaction', { params: { filter: fil } })
-      console.log(res.data.data)
-      return res.data
+      const res = await API.get('/account/transaction', {
+        params: { filter: fil },
+      });
+      console.log(res.data.data);
+      return res.data;
     } catch (error) {
-      console.log(error)
+      console.log(error);
     }
-  }
+  };
 
   return (
     <AuthContext.Provider
@@ -274,7 +344,7 @@ export const AuthContextProvider = ({ children }: { children: ReactNode }) => {
         FetchAccountDetails,
         accountDetails,
         findUser,
-        FetchTransactions
+        FetchTransactions,
       }}
     >
       {children}

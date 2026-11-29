@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -17,26 +17,35 @@ interface MoneySectionProps {
 const MoneySection = ({ showInr }: MoneySectionProps) => {
   const [visible, setVisible] = useState<boolean>(false);
   const [loadingState, setLoadingState] = useState<boolean>(false);
+  const [isOffline, setIsOffline] = useState<boolean>(false);
   const { accountDetails, FetchAccountDetails } = useAuth();
   const Balance = accountDetails?.balance;
 
-  const numericBalance = Number(Balance);
-  const formattedBalance = showInr
-    ? numericBalance.toFixed(2)
-    : (numericBalance / 97).toFixed(2);
-  const split = formattedBalance.split('.');
+  const { wholePart, decimalPart, fontSize } = useMemo(() => {
+    const numericBalance = Number(Balance ?? 0);
+    const formattedBalance = showInr
+      ? numericBalance.toFixed(2)
+      : (numericBalance / 97).toFixed(2);
+    const [whole = '0', decimal = '00'] = formattedBalance.split('.');
+    const size = whole.length >= 10 ? 39 : whole.length >= 8 ? 48 : 54;
 
-  const FONTSIZE = split[0].length >= 10 ? 39 : split[0].length >= 8 ? 48 : 54;
+    return {
+      wholePart: Number(whole).toLocaleString('en-us'),
+      decimalPart: decimal,
+      fontSize: size,
+    };
+  }, [Balance, showInr]);
 
-  const styles = getStyles(FONTSIZE);
+  const styles = useMemo(() => getStyles(fontSize), [fontSize]);
 
   const handleVisibleSwitch = async () => {
     setLoadingState(true);
     setVisible(prev => !prev);
     try {
-      await FetchAccountDetails();
+      const res = await FetchAccountDetails();
+      setIsOffline(Boolean(res?.data?.offline));
     } catch (error) {
-      console.log('Error While Fetching Data',error);
+      console.log('Error While Fetching Data', error);
     } finally {
       setLoadingState(false);
     }
@@ -52,8 +61,8 @@ const MoneySection = ({ showInr }: MoneySectionProps) => {
           <>
             <Text style={styles.CurrencyStyle}>{showInr ? '₹' : '$'}</Text>
             <Text style={styles.CurrencyStyle}>
-              {Number(split[0]).toLocaleString('en-us')}
-              <Text style={styles.CurrencyStyleDot}>{',' + split[1]}</Text>
+              {wholePart}
+              <Text style={styles.CurrencyStyleDot}>{',' + decimalPart}</Text>
             </Text>
           </>
         ) : loadingState ? (
@@ -63,12 +72,17 @@ const MoneySection = ({ showInr }: MoneySectionProps) => {
             <Text style={styles.CurrencyStyle}>{showInr ? '₹' : '$'}</Text>
             <View style={styles.dotContainer}>
               {[0, 1, 2, 3, 4].map(index => (
-                <View key={index} style={styles.circle}/>
+                <View key={index} style={styles.circle} />
               ))}
             </View>
           </View>
         )}
       </TouchableOpacity>
+      {isOffline && (
+        <Text style={styles.offlineText}>
+          Offline · Please Connect to Network
+        </Text>
+      )}
     </View>
   );
 };
@@ -116,6 +130,11 @@ const getStyles = (FONTSIZE: number) => {
       fontSize: ms(17),
       fontWeight: '600',
       letterSpacing: -1,
+      color: COLORS.Gray,
+    },
+    offlineText: {
+      marginTop: ms(4),
+      fontSize: ms(11),
       color: COLORS.Gray,
     },
   });

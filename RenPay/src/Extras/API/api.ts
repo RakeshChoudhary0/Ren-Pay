@@ -3,6 +3,11 @@ import { BASE_URL } from '../Constants/keys';
 import { deleteToken, getToken, saveToken } from '../LocalStorage/keyStore';
 import { clearUserStorage } from '../LocalStorage/UserStorage';
 
+export let onLogout: (() => void) | null = null;
+export const setOnLogout = (fn: (() => void) | null) => {
+  onLogout = fn;
+};
+
 const API = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,
@@ -60,8 +65,12 @@ API.interceptors.response.use(
     if (error.response.status === 401 && !originalRequest._retry) {
       // If the refresh endpoint itself returns 401, logout immediately
       if (originalRequest.url?.includes('/refresh-token')) {
-        await deleteToken();
-        clearUserStorage();
+        if (onLogout) {
+          onLogout();
+        } else {
+          await deleteToken();
+          clearUserStorage();
+        }
         return Promise.reject(error);
       }
 

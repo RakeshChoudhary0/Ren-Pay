@@ -1,44 +1,27 @@
 import { getMessaging } from "firebase-admin/messaging";
-const normalizeData = (data) => {
+
+const normalizeData = (data = {}) => {
   return Object.fromEntries(
-    Object.entries(data).map(([key, value]) => [key, String(value)]),
+    Object.entries(data)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, String(value)]),
   );
 };
 
-const buildPayload = ({ title, body, data }) => {
-  const stringData = normalizeData(data);
+const buildPayload = ({ title, body, data = {} }) => {
+  const stringData = normalizeData({
+    ...data,
+    ...(title !== undefined ? { title } : {}),
+    ...(body !== undefined ? { body } : {}),
+  });
+
   return {
-    ...(title || body ? { notification: { title, body } } : {}),
-    ...(Object.keys(stringData) > 0 ? { data: stringData } : {}),
+    ...(Object.keys(stringData).length > 0 ? { data: stringData } : {}),
+    android: {
+      priority: "high",
+    },
   };
 };
-
-/**
- * @param {object} params
- * @param {string} params.fid - Target client Firebase Installation ID
- * @param {string} [params.title] - Optional notification title
- * @param {string} [params.body] - Optional notification body
- * @param {Record<string, unknown>} [params.data] - Custom key-value payload (values coerced to strings)
- */
-
-// export const sendMessage = async ({ f_id, title, body, data = {} }) => {
-//   if (!f_id || typeof f_id !== "string") {
-//     throw new Error("A valid FID (f_id) string is Required");
-//   }
-//   const messaging = getMessaging();
-
-//   const message = {
-//     f_id,
-//     ...buildPayload({ title, body, data }),
-//   };
-
-//   try {
-//     const response = await messaging.send(message);
-//     console.log("Message Successfully send", response);
-//   } catch (error) {
-//     console.log("error", error.message);
-//   }
-// };
 
 export const sendMessage = async ({ f_id, title, body, data = {} }) => {
   const cleanToken = typeof f_id === "string" ? f_id.trim() : "";
@@ -66,14 +49,21 @@ export const sendMessage = async ({ f_id, title, body, data = {} }) => {
 };
 
 export const sendBroadcast = async ({ fids = [], title, body, data = {} }) => {
-  const validFids = [...new Set(fids.filter(Boolean))];
+  const validFids = [
+    ...new Set(
+      fids
+        .map((fid) => (typeof fid === "string" ? fid.trim() : ""))
+        .filter(Boolean),
+    ),
+  ];
+
   if (validFids.length === 0) {
     return { successCount: 0, failureCount: 0, failedFids: [] };
   }
 
   const messaging = getMessaging();
   const message = {
-    fids: validFids,
+    tokens: validFids,
     ...buildPayload({ title, body, data }),
   };
 

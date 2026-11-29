@@ -1,14 +1,14 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../../Extras/Constants/colors';
-import { ms, s } from 'react-native-size-matters';
+import { ms} from 'react-native-size-matters';
 
 const BrandingText = () => {
   return (
     <View style={styles.container}>
       <Image
         style={styles.imageContainer}
-        source={require('../../Extras/Assets/REH_PAY_LOGO.png')}
+        source={require('../../Extras/Assets/REN_PAY_LOGO.png')}
       />
       <View style={styles.textContiner}>
         <Text style={[styles.textSec, styles.text]}>
