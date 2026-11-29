@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import db from "../Config/pg.js";
 export const initTokenCleanupCron = () => {
+  // clear in 1 hour
   cron.schedule("* * * * *", async () => {
     try {
       console.log("Cron Job Started");

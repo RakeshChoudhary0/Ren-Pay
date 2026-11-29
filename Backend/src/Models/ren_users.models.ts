@@ -63,3 +63,11 @@ export interface Transaction {
   created_at: Date;
   updated_at: Date;
 }
+
+export interface FirebaseToken {
+  id: number;
+  user_id: number;
+  f_id: string;
+  created_at: Date;
+  updated_at: Date;
+}

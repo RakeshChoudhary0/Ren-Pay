@@ -29,7 +29,6 @@ const ensureUserAccountExists = async (userId) => {
  * @useGetAccountBalance
  * This is to Get the User Details
  */
-
 const useGetAccountBalance = async (req, res) => {
   try {
     const userId = req.user?.user_id;
@@ -68,7 +67,6 @@ const useGetAccountBalance = async (req, res) => {
   }
 };
 
-
 /**
  * @API
  * @useFindUserAccount
@@ -86,7 +84,6 @@ const useFindUserAccount = async (req, res) => {
   }
 
   if (!email || email.trim().length < 2) {
-
     return res.status(401).json({
       success: false,
       message: "Please provide at least 2 characters to search by email",
@@ -130,8 +127,7 @@ const useFindUserAccount = async (req, res) => {
  * @getRecentTrasaction
  * Query: ?filter=pastWeek | all (defaults to "pastWeek")
  * The API uses JOINS for ren_users and Transactions table
-*/
-
+ */
 const getRecentTrasaction = async (req, res) => {
   try {
     const currentUserId = req.user?.user_id;
@@ -174,7 +170,9 @@ const getRecentTrasaction = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: result.rows.length ? "Transactions fetched" : "No transactions found",
+      message: result.rows.length
+        ? "Transactions fetched"
+        : "No transactions found",
       data: result.rows,
     });
   } catch (error) {
@@ -186,4 +184,103 @@ const getRecentTrasaction = async (req, res) => {
   }
 };
 
-export { useGetAccountBalance, useFindUserAccount ,getRecentTrasaction };
+/**
+ * @API
+ * @registerUserFid
+ * @body { f_id }
+ * Register FID for authenticated user
+ */
+
+const registerUserFid = async (req, res) => {
+  const { f_id } = req.body;
+  const user_id = req.user?.user_id;
+
+  if (!user_id) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized",
+    });
+  }
+
+  if (!f_id || typeof f_id !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "FID is required",
+    });
+  }
+
+  try {
+    // 1. Check if the FID already exists
+    const checkFidQuery =
+      "SELECT id, user_id, f_id FROM firebase_tokens WHERE f_id = $1";
+    const existing = await db.query(checkFidQuery, [f_id]);
+
+    if (existing.rows.length > 0) {
+      const row = existing.rows[0];
+
+      // 2. Same device FID moved to a different user_id -> update ownership
+      if (row.user_id !== Number(user_id)) {
+        const updated = await db.query(
+          `UPDATE firebase_tokens
+           SET user_id = $1, updated_at = NOW()
+           WHERE id = $2
+           RETURNING id, user_id, f_id, updated_at`,
+          [Number(user_id), row.id],
+        );
+
+        return res.status(200).json({
+          success: true,
+          existed: true,
+          action: "reassigned",
+          data: updated.rows[0],
+        });
+      }
+
+      // 3. FID already belongs to this user -> refresh updated_at
+      const touched = await db.query(
+        `UPDATE firebase_tokens
+         SET updated_at = NOW()
+         WHERE f_id = $1
+         RETURNING id, user_id, f_id, updated_at`,
+        [f_id],
+      );
+
+      return res.status(200).json({
+        success: true,
+        existed: true,
+        action: "updated",
+        data: touched.rows[0],
+      });
+    }
+
+    // 4. Insert new FID for user
+    const insertQuery = `
+      INSERT INTO firebase_tokens (user_id, f_id)
+      VALUES ($1, $2)
+      RETURNING id, user_id, f_id, created_at, updated_at
+    `;
+
+    const result = await db.query(insertQuery, [Number(user_id), f_id]);
+
+    return res.status(201).json({
+      success: true,
+      existed: false,
+      action: "created",
+      message: "FID registered successfully",
+      data: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Error registering FID:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to register FID",
+    });
+  }
+};
+
+export {
+  useGetAccountBalance,
+  useFindUserAccount,
+  getRecentTrasaction,
+  registerUserFid,
+};
