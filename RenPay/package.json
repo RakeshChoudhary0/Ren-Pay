@@ -11,7 +11,8 @@
     "ios:pod": "cd ios && pod install && pod update && cd ..",
     "android:gradle": "cd android && ./gradlew clean && cd .. && rm -rf android/app/build android/build android/app/.cxx android/.gradle",
     "clean": "rm -rf node_modules && npm install",
-    "port": "adb reverse tcp:8081 tcp:8081 &&  adb reverse tcp:3000 tcp:3000"
+    "port": "adb reverse tcp:8081 tcp:8081 &&  adb reverse tcp:3000 tcp:3000",
+    "android:buildRelease": "cd android && ./gradlew clean assembleRelease && cd .."
   },
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
