@@ -12,6 +12,7 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
   serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
 } else if (process.env.NODE_ENV !== "production") {
   serviceAccount = require("./src/Config/project-renpay-firebase-adminsdk-fbsvc-0934d91324.json");
+  console.log("THIS IS WORKING")
 }
 
 if (!getApps().length && serviceAccount) {
