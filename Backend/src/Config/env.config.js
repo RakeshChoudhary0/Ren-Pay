@@ -25,7 +25,16 @@ if (
   !GOOGLE_ANDROID_CLIENT_ID ||
   !GOOGLE_IOS_CLIENT_ID
 ) {
-  throw Error("Something is not defined in environment variables");
+  throw Error("Something is not defined in environment variables",!PORT ||
+  !GMAIL_ID ||
+  !GOOGLE_REFRESH_TOKEN ||
+  !GOOGLE_CLIENT_ID ||
+  !GOOGLE_CLIENT_SECRET ||
+  !GOOGLE_CLIENT_CALLBACKURL ||
+  !DATABASE_URL ||
+  !JWT_SECRET ||
+  !GOOGLE_ANDROID_CLIENT_ID ||
+  !GOOGLE_IOS_CLIENT_ID);
 }
 
 const envConfig = {
